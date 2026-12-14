@@ -1,6 +1,14 @@
 package com.berbaer.simbiyot;
 
 import net.minecraft.ChatFormatting;
+import net.minecraftforge.registries.RegistryObject;
+import net.minecraftforge.registries.ForgeRegistries;
+import net.minecraftforge.registries.DeferredRegister;
+import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -25,8 +33,6 @@ import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-import java.util.HashMap;
-import java.util.Map;
 import java.util.UUID;
 
 @Mod(SimbiyotMod.ID)
@@ -34,18 +40,17 @@ import java.util.UUID;
 public class SimbiyotMod {
     public static final String ID = "simbiyot";
 
-    private static final int FALL_TICKS = 60;
-    private static final Map<UUID, Meteor> METEORS = new HashMap<>();
+    private static final DeferredRegister<EntityType<?>> ENTITIES =
+            DeferredRegister.create(ForgeRegistries.ENTITY_TYPES, ID);
+    public static final RegistryObject<EntityType<MeteorEntity>> METEOR = ENTITIES.register("meteor",
+            () -> EntityType.Builder.<MeteorEntity>of(MeteorEntity::new, MobCategory.MISC)
+                    .sized(2.0F, 2.0F).clientTrackingRange(10).updateInterval(1).build("meteor"));
+    public static final RegistryObject<EntityType<CreatureEntity>> CREATURE = ENTITIES.register("creature",
+            () -> EntityType.Builder.<CreatureEntity>of(CreatureEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F).clientTrackingRange(8).updateInterval(1).build("creature"));
 
-    private static class Meteor {
-        final ServerLevel level;
-        final BlockPos target;
-        int age = 0;
-
-        Meteor(ServerLevel level, BlockPos target) {
-            this.level = level;
-            this.target = target;
-        }
+    public SimbiyotMod() {
+        ENTITIES.register(FMLJavaModLoadingContext.get().getModEventBus());
     }
 
     // Oyuncu olunce silinmeyen kayit alani
@@ -65,6 +70,14 @@ public class SimbiyotMod {
                         .executes(context -> {
                             startMeteor(context.getSource().getPlayerOrException());
                             return 1;
+                        }))
+                .then(Commands.literal("sifirla")
+                        .requires(source -> source.hasPermission(2))
+                        .executes(context -> {
+                            CompoundTag data = data(context.getSource().getPlayerOrException());
+                            data.remove("simbiyotBonded");
+                            data.remove("simbiyotCore");
+                            return 1;
                         })));
     }
 
@@ -76,7 +89,10 @@ public class SimbiyotMod {
         int z = (int) Math.floor(player.getZ() + flat.z * 15);
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
 
-        METEORS.put(player.getUUID(), new Meteor(level, new BlockPos(x, y, z)));
+        MeteorEntity meteor = new MeteorEntity(METEOR.get(), level);
+        meteor.setPos(x + 0.5, y, z + 0.5);
+        meteor.setOwner(player.getUUID());
+        level.addFreshEntity(meteor);
         player.sendSystemMessage(Component.literal("Gokyuzunde bir sey parliyor...")
                 .withStyle(ChatFormatting.GRAY));
     }
@@ -86,33 +102,11 @@ public class SimbiyotMod {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) {
             return;
         }
-        tickMeteor(player);
         tickSymbiote(player);
     }
 
-    private static void tickMeteor(ServerPlayer player) {
-        Meteor meteor = METEORS.get(player.getUUID());
-        if (meteor == null) return;
-
-        meteor.age++;
-        double left = 1.0 - (double) meteor.age / FALL_TICKS;
-        double x = meteor.target.getX() + 0.5 + 20 * left;
-        double y = meteor.target.getY() + 40 * left;
-        double z = meteor.target.getZ() + 0.5 + 20 * left;
-
-        meteor.level.sendParticles(player, ParticleTypes.FLAME, true, x, y, z, 30, 0.5, 0.5, 0.5, 0.02);
-        meteor.level.sendParticles(player, ParticleTypes.LARGE_SMOKE, true, x, y, z, 15, 0.7, 0.7, 0.7, 0.01);
-        meteor.level.sendParticles(player, ParticleTypes.SQUID_INK, true, x, y, z, 10, 0.3, 0.3, 0.3, 0.01);
-
-        if (meteor.age >= FALL_TICKS) {
-            impact(player, meteor);
-            METEORS.remove(player.getUUID());
-        }
-    }
-
-    private static void impact(ServerPlayer player, Meteor meteor) {
-        ServerLevel level = meteor.level;
-        BlockPos center = meteor.target;
+    static void impact(ServerLevel level, MeteorEntity meteor, UUID owner) {
+        BlockPos center = meteor.blockPosition();
 
         for (BlockPos pos : BlockPos.betweenClosed(center.offset(-4, -3, -4), center.offset(4, 2, 4))) {
             double dx = pos.getX() - center.getX();
@@ -132,7 +126,14 @@ public class SimbiyotMod {
         level.sendParticles(ParticleTypes.EXPLOSION_EMITTER,
                 core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5, 1, 0, 0, 0, 0);
         level.playSound(null, core, SoundEvents.GENERIC_EXPLODE, SoundSource.BLOCKS, 4.0F, 0.6F);
-        data(player).putLong("simbiyotCore", core.asLong());
+        // Meteor kraterin kenarinda kalir, yaratik cekirdegin ustunde bekler
+        meteor.setPos(center.getX() + 2.7, center.getY() - 2, center.getZ() + 0.5);
+        CreatureEntity creature = new CreatureEntity(CREATURE.get(), level);
+        creature.setPos(core.getX() + 0.5, core.getY() + 1, core.getZ() + 0.5);
+        level.addFreshEntity(creature);
+
+        ServerPlayer player = owner == null ? null : level.getServer().getPlayerList().getPlayer(owner);
+        if (player != null) data(player).putLong("simbiyotCore", core.asLong());
     }
 
     @SubscribeEvent
@@ -148,9 +149,17 @@ public class SimbiyotMod {
 
         data.remove("simbiyotCore");
         data.putBoolean("simbiyotBonded", true);
-        data.putInt("simbiyotTalk", 0);
+        data.putInt("simbiyotTalk", -CreatureEntity.BIND_TICKS);
         player.serverLevel().setBlockAndUpdate(pos, Blocks.AIR.defaultBlockState());
-        player.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 80, 0));
+        ServerLevel level = player.serverLevel();
+        level.getEntitiesOfClass(CreatureEntity.class, new AABB(pos).inflate(3), c -> !c.isBinding())
+                .forEach(Entity::discard);
+        CreatureEntity creature = new CreatureEntity(CREATURE.get(), level);
+        creature.setPos(player.getX(), player.getY(), player.getZ());
+        creature.setOwnerId(player.getId());
+        level.addFreshEntity(creature);
+        // Animasyon boyunca oyuncu yerinde durur
+        player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, CreatureEntity.BIND_TICKS, 6, false, false, false));
         player.playNotifySound(SoundEvents.WARDEN_HEARTBEAT, SoundSource.PLAYERS, 2.0F, 1.0F);
     }
 
@@ -166,17 +175,7 @@ public class SimbiyotMod {
             if (talk == 200) say(player, "Biz artik BIRIZ.");
         }
 
-        // Yapisma animasyonu: ilk 4 saniye govdeyi saran siyah sarmal
-        if (talk < 80) {
-            double angle = talk * 0.5;
-            double height = talk / 80.0 * 2.0;
-            for (int i = 0; i < 3; i++) {
-                double a = angle + i * 2.094;
-                player.serverLevel().sendParticles(ParticleTypes.SQUID_INK,
-                        player.getX() + Math.cos(a) * 0.7, player.getY() + height,
-                        player.getZ() + Math.sin(a) * 0.7, 3, 0.05, 0.05, 0.05, 0);
-            }
-        }
+        if (talk < 0) return;
 
         if (player.tickCount % 40 == 0) {
             boost(player, MobEffects.MOVEMENT_SPEED);
