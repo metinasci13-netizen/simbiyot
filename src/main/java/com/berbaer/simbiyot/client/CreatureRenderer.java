@@ -18,7 +18,6 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
     static final ResourceLocation WHITE = new ResourceLocation(SimbiyotMod.ID, "textures/white.png");
     private static final int BODY = 0x123442;
     private static final int TENDRIL = 0x17495A;
-    private static final int LIGHT = 0x5CF2E0;
 
     public CreatureRenderer(EntityRendererProvider.Context context) { super(context); }
 
@@ -57,11 +56,9 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
                 radius[n] = (0.085 * (1 - s) + 0.012) * size;
             }
             geo.tube(points, radius, TENDRIL, 255, light);
-            geo.blob(points[12], 0.03 * size, 0, t, 4, 5, LIGHT, Geo.GLOW);
         }
         double bob = 0.32 + 0.03 * Math.sin(t * 0.1);
         geo.blob(new Vec3(0, bob * size, 0), 0.26 * size, 0.18, t, 10, 14, BODY, light);
-        geo.blob(new Vec3(0, (bob + 0.22) * size, 0), 0.09 * size, 0.1, t, 6, 8, LIGHT, Geo.GLOW);
     }
 
     private void binding(Geo geo, PoseStack pose, double t, float bodyYaw, int light) {
@@ -84,7 +81,6 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
                     radius[n] = (0.065 * (1 - s) + 0.014) * (1 - absorb);
                 }
                 geo.tube(points, radius, TENDRIL, 255, light);
-                geo.blob(points[32], 0.045 * (1 - absorb), 0, t, 4, 5, LIGHT, Geo.GLOW);
             }
         }
 
@@ -105,9 +101,6 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
         if (top <= y0) return;
         double high = Math.min(y1, top);
         geo.box(x0, y0, -depth - 0.01, x1, high, depth + 0.01, BODY, alpha, light);
-        if (top < y1) {
-            geo.box(x0 - 0.02, high - 0.03, -depth - 0.03, x1 + 0.02, high + 0.01, depth + 0.03, LIGHT, alpha, Geo.GLOW);
-        }
     }
 
     private static double smooth(double x) {
