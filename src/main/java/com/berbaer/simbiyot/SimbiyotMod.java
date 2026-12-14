@@ -49,7 +49,12 @@ public class SimbiyotMod {
             () -> EntityType.Builder.<CreatureEntity>of(CreatureEntity::new, MobCategory.MISC)
                     .sized(1.0F, 1.0F).clientTrackingRange(8).updateInterval(1).build("creature"));
 
+    public static final RegistryObject<EntityType<StrikeEntity>> STRIKE = ENTITIES.register("strike",
+            () -> EntityType.Builder.<StrikeEntity>of(StrikeEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F).clientTrackingRange(8).updateInterval(1).build("strike"));
+
     public SimbiyotMod() {
+        Network.register();
         ENTITIES.register(FMLJavaModLoadingContext.get().getModEventBus());
     }
 
@@ -182,6 +187,28 @@ public class SimbiyotMod {
             boost(player, MobEffects.DAMAGE_BOOST);
             boost(player, MobEffects.JUMP);
         }
+    }
+
+    static void attack(ServerPlayer player) {
+        CompoundTag data = data(player);
+        if (!data.getBoolean("simbiyotBonded") || data.getInt("simbiyotTalk") < 0
+                || player.isSpectator() || !player.getMainHandItem().isEmpty()) return;
+
+        long now = player.level().getGameTime();
+        long last = data.getLong("simbiyotLast");
+        int previous = data.getInt("simbiyotCombo");
+        // Balyozdan sonra daha uzun bekleme
+        if (now >= last && now - last < (previous == 2 ? 14 : 7)) return;
+        int move = now >= last && now - last < 30 ? (previous + 1) % 3 : 0;
+        data.putLong("simbiyotLast", now);
+        data.putInt("simbiyotCombo", move);
+
+        StrikeEntity strike = new StrikeEntity(STRIKE.get(), player.serverLevel());
+        strike.setPos(player.getX(), player.getY(), player.getZ());
+        strike.setup(player.getId(), move);
+        player.serverLevel().addFreshEntity(strike);
+        player.level().playSound(null, player.blockPosition(), SoundEvents.SLIME_ATTACK, SoundSource.PLAYERS,
+                1.0F, 0.6F + move * 0.1F);
     }
 
     private static void boost(ServerPlayer player, MobEffect effect) {

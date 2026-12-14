@@ -12,5 +12,6 @@ public final class ClientSetup {
     public static void onRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(SimbiyotMod.METEOR.get(), MeteorRenderer::new);
         event.registerEntityRenderer(SimbiyotMod.CREATURE.get(), CreatureRenderer::new);
+        event.registerEntityRenderer(SimbiyotMod.STRIKE.get(), StrikeRenderer::new);
     }
 }
