@@ -16,8 +16,8 @@ import net.minecraft.world.phys.Vec3;
 
 public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
     static final ResourceLocation WHITE = new ResourceLocation(SimbiyotMod.ID, "textures/white.png");
-    private static final int BODY = 0x123442;
-    private static final int TENDRIL = 0x17495A;
+    private static final int BODY = 0x09090C;
+    private static final int TENDRIL = 0x17171E;
 
     public CreatureRenderer(EntityRendererProvider.Context context) { super(context); }
 
@@ -30,7 +30,7 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
         double time = entity.tickCount + partial;
         pose.pushPose();
         if (!entity.isBinding()) {
-            idle(geo, time, 1.0, light);
+            body(geo, time, 0.75 + 0.08 * Math.sin(time * 0.07), 1.0, light);
         } else {
             Entity owner = entity.level().getEntity(entity.getOwnerId());
             if (owner instanceof LivingEntity living) {
@@ -43,44 +43,53 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
         pose.popPose();
     }
 
-    private void idle(Geo geo, double t, double size, int light) {
-        for (int i = 0; i < 8; i++) {
+    // Havada suzulen govde: yukarida kisa, asagida uzun toplam 26 dokunac
+    private void body(Geo geo, double t, double height, double size, int light) {
+        for (int i = 0; i < 26; i++) {
+            boolean upper = i < 12;
+            double base = i * 2.39996;
+            double length = upper ? 0.45 + 0.20 * (i % 3) / 2.0 : 0.70 + 0.35 * (i % 4) / 3.0;
             Vec3[] points = new Vec3[13];
             double[] radius = new double[13];
             for (int n = 0; n < 13; n++) {
                 double s = n / 12.0;
-                double r = (0.12 + s * 0.85) * size;
-                double angle = i * Math.PI / 4 + 0.45 * Math.sin(t * 0.07 + i * 1.7 + s * 3) * s;
-                double y = 0.28 * (1 - s) + 0.22 * Math.sin(s * Math.PI) * (1 + 0.6 * Math.sin(t * 0.11 + i * 2.3)) + 0.04;
-                points[n] = new Vec3(Math.cos(angle) * r, y * size, Math.sin(angle) * r);
-                radius[n] = (0.085 * (1 - s) + 0.012) * size;
+                double angle = base + 0.6 * Math.sin(t * 0.08 + i + s * 4) * s;
+                double r = (0.08 + s * length * (upper ? 0.75 : 0.55) + 0.08 * Math.sin(t * 0.13 + i * 1.3 + s * 6) * s) * size;
+                double y = upper
+                        ? s * length * 0.9 + 0.10 * Math.sin(t * 0.10 + i + s * 5) * s
+                        : -s * length * 0.8 + 0.22 * s * s * (1 + Math.sin(t * 0.09 + i * 0.7));
+                points[n] = new Vec3(Math.cos(angle) * r, height + y * size, Math.sin(angle) * r);
+                radius[n] = (0.055 * (1 - s) + 0.006) * size;
             }
-            geo.tube(points, radius, TENDRIL, 255, light);
+            geo.tube(points, radius, i % 2 == 0 ? BODY : TENDRIL, 255, light);
         }
-        double bob = 0.32 + 0.03 * Math.sin(t * 0.1);
-        geo.blob(new Vec3(0, bob * size, 0), 0.26 * size, 0.18, t, 10, 14, BODY, light);
+        geo.blob(new Vec3(0, height, 0), 0.24 * size, 0.35, t, 10, 14, BODY, light);
     }
 
     private void binding(Geo geo, PoseStack pose, double t, float bodyYaw, int light) {
-        double shrink = 1 - smooth((t - 10) / 50);
-        if (shrink > 0.02) idle(geo, t, shrink, light);
+        double rise = smooth(t / 40);
+        double absorb = smooth((t - 118) / 40);
+        double height = 0.75 + 1.65 * rise - 0.75 * absorb;
+        double size = 1 - 0.95 * absorb;
+        if (absorb < 0.98) body(geo, t, height, size, light);
 
-        double grow = smooth((t - 10) / 70);
-        double absorb = smooth((t - 120) / 38);
+        // Dokunaclar tepeden asagi, ters yonlerde orulerek iner
+        double grow = smooth((t - 25) / 65);
         if (grow > 0.02 && absorb < 0.98) {
-            for (int i = 0; i < 6; i++) {
-                Vec3[] points = new Vec3[33];
-                double[] radius = new double[33];
-                for (int n = 0; n < 33; n++) {
-                    double s = n / 32.0;
+            for (int i = 0; i < 18; i++) {
+                Vec3[] points = new Vec3[29];
+                double[] radius = new double[29];
+                int turn = i % 2 == 0 ? 1 : -1;
+                for (int n = 0; n < 29; n++) {
+                    double s = n / 28.0;
                     double u = s * grow;
-                    double angle = i * Math.PI / 3 + u * Math.PI * 2.5 + t * 0.03;
-                    double r = (0.40 + 0.95 * Math.exp(-u * 7)) * (1 - 0.45 * absorb);
-                    double y = u * 1.9 + 0.05 + 0.03 * Math.sin(t * 0.2 + s * 9 + i);
+                    double angle = i * Math.PI / 9 + turn * u * Math.PI * (1.1 + 0.3 * (i % 3)) + 0.12 * Math.sin(t * 0.12 + i + s * 7);
+                    double r = (0.06 + 0.46 * smooth(u * 5) + 0.05 * Math.sin(t * 0.17 + i + s * 8)) * (1 - 0.4 * absorb);
+                    double y = height - u * (height - 0.03);
                     points[n] = new Vec3(Math.cos(angle) * r, y, Math.sin(angle) * r);
-                    radius[n] = (0.065 * (1 - s) + 0.014) * (1 - absorb);
+                    radius[n] = (0.038 * (1 - s) + 0.008) * (1 - absorb);
                 }
-                geo.tube(points, radius, TENDRIL, 255, light);
+                geo.tube(points, radius, i % 2 == 0 ? BODY : TENDRIL, 255, light);
             }
         }
 
@@ -88,19 +97,18 @@ public class CreatureRenderer extends EntityRenderer<CreatureEntity> {
         int alpha = (int) (255 * (1 - smooth((t - 125) / 30)));
         if (cover <= 0 || alpha <= 4) return;
         pose.mulPose(Axis.YP.rotationDegrees(-bodyYaw));
-        double top = cover * 1.95;
-        part(geo, -0.245, -0.005, 0.00, 0.72, 0.13, top, alpha, light);
-        part(geo, 0.005, 0.245, 0.00, 0.72, 0.13, top, alpha, light);
-        part(geo, -0.245, 0.245, 0.72, 1.41, 0.13, top, alpha, light);
-        part(geo, -0.49, -0.25, 0.71, 1.42, 0.13, top, alpha, light);
-        part(geo, 0.25, 0.49, 0.71, 1.42, 0.13, top, alpha, light);
-        part(geo, -0.26, 0.26, 1.41, 1.90, 0.26, top, alpha, light);
+        double bottom = 1.95 * (1 - cover);
+        part(geo, -0.245, -0.005, 0.00, 0.72, 0.13, bottom, alpha, light);
+        part(geo, 0.005, 0.245, 0.00, 0.72, 0.13, bottom, alpha, light);
+        part(geo, -0.245, 0.245, 0.72, 1.41, 0.13, bottom, alpha, light);
+        part(geo, -0.49, -0.25, 0.71, 1.42, 0.13, bottom, alpha, light);
+        part(geo, 0.25, 0.49, 0.71, 1.42, 0.13, bottom, alpha, light);
+        part(geo, -0.26, 0.26, 1.41, 1.90, 0.26, bottom, alpha, light);
     }
 
-    private void part(Geo geo, double x0, double x1, double y0, double y1, double depth, double top, int alpha, int light) {
-        if (top <= y0) return;
-        double high = Math.min(y1, top);
-        geo.box(x0, y0, -depth - 0.01, x1, high, depth + 0.01, BODY, alpha, light);
+    private void part(Geo geo, double x0, double x1, double y0, double y1, double depth, double bottom, int alpha, int light) {
+        if (bottom >= y1) return;
+        geo.box(x0, Math.max(y0, bottom), -depth - 0.01, x1, y1, depth + 0.01, BODY, alpha, light);
     }
 
     private static double smooth(double x) {
